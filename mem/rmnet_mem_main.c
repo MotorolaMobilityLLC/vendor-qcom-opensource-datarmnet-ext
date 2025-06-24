@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2023-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 
 #include "rmnet_mem_priv.h"
-
+#include <linux/version.h>
 MODULE_LICENSE("GPL v2");
 
 DEFINE_SPINLOCK(rmnet_mem_lock);
@@ -645,8 +645,13 @@ int __init rmnet_mem_module_init(void)
 		mem_wq = NULL;
 		return -ENOMEM;
 	}
+
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 	hrtimer_init(&pb_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	pb_timer.function = rmnet_mem_pb_timer_cb;
+#else
+	hrtimer_setup(&pb_timer,rmnet_mem_pb_timer_cb, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+#endif
 
 	return 0;
 }
