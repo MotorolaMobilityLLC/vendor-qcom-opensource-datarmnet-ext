@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2021-2023, 2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 /*
@@ -13,6 +13,7 @@
 #include <linux/proc_fs.h>
 #include <net/ip.h>
 #include <net/ipv6.h>
+#include <linux/version.h>
 #include "rmnet_config.h"
 #include "rmnet_module.h"
 #include "rmnet_descriptor.h"
@@ -457,7 +458,11 @@ static void rmnet_aps_remove_flow(struct rmnet_aps_flow *flow)
 		rmnet_aps_flow_cnt--;
 
 	if (!rmnet_aps_flow_cnt)
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 		del_timer(&rmnet_aps_timer);
+#else
+		timer_delete(&rmnet_aps_timer);
+#endif
 
 	aps_log("aps: flow 0x%x removing (%u)\n", flow->info.label,
 		rmnet_aps_flow_cnt);
@@ -1680,11 +1685,19 @@ static void __exit rmnet_aps_exit(void)
 	rmnet_aps_flow_removed_ind(0, RMNET_APS_FLOW_REMOVED_RESET);
 
 	cancel_delayed_work_sync(&rmnet_aps_rate_work);
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 	del_timer_sync(&rmnet_aps_timer);
+#else
+	timer_delete_sync(&rmnet_aps_timer);
+#endif
 	cancel_work_sync(&rmnet_aps_flow_expire_work);
 
 	data_report_clear();
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 	del_timer_sync(&data_report_timer);
+#else
+	timer_delete_sync(&data_report_timer);
+#endif
 
 	unregister_netdevice_notifier(&rmnet_aps_notifier);
 	rmnet_aps_genl_deinit();
