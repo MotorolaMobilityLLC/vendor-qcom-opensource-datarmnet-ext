@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2023, 2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <linux/types.h>
@@ -13,6 +13,7 @@
 #include <linux/log2.h>
 #include <linux/workqueue.h>
 #include <linux/xarray.h>
+#include <linux/version.h>
 #include <net/ip.h>
 #include <net/inet_hashtables.h>
 #include <net/ipv6.h>
@@ -296,7 +297,12 @@ rmnet_perf_sk_lookup(struct rmnet_perf_quickack_tuple *tuple,
 	struct net *net = dev_net(skb_dev);
 
 	if (tuple->ip_proto == 4)
-		return inet_lookup_established(net, &tcp_hashinfo,
+		return inet_lookup_established(net,
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
+					       &tcp_hashinfo,
+#else
+					       net->ipv4.tcp_death_row.hashinfo,
+#endif
 					       tuple->v4_saddr,
 					       tuple->sport, tuple->v4_daddr,
 					       tuple->dport, skb_dev->ifindex);
@@ -307,7 +313,13 @@ rmnet_perf_sk_lookup(struct rmnet_perf_quickack_tuple *tuple,
 	 * actually handles doing that for us. The lookup code REALLY does want
 	 * dport in host order ;)
 	 */
-	return __inet6_lookup_established(net, &tcp_hashinfo, &tuple->v6_saddr,
+	return __inet6_lookup_established(net,
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
+					  &tcp_hashinfo,
+#else
+					  net->ipv4.tcp_death_row.hashinfo,
+#endif
+					  &tuple->v6_saddr,
 					  tuple->sport, &tuple->v6_daddr,
 					  ntohs(tuple->dport), skb_dev->ifindex,
 					  0);
