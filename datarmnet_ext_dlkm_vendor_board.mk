@@ -29,6 +29,7 @@ ifeq ($(TARGET_DATARMNET_EXT_ENABLE), true)
 	DATA_MEM_DLKM_BOARD_PLATFORMS_LIST += canoe
 	DATA_MEM_DLKM_BOARD_PLATFORMS_LIST += vienna
         DATA_MEM_DLKM_BOARD_PLATFORMS_LIST += lahaina
+        DATA_MEM_DLKM_BOARD_PLATFORMS_LIST += art
 
 	ifneq ($(TARGET_BOARD_AUTO),true)
 		ifeq ($(call is-board-platform-in-list,$(DATA_OFFLOAD_DLKM_BOARD_PLATFORMS_LIST)),true)

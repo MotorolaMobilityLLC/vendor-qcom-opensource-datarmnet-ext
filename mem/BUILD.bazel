@@ -22,6 +22,9 @@ define_mem("vienna", "perf")
 define_mem("lahaina", "consolidate")
 define_mem("lahaina", "perf")
 
+define_mem("art", "consolidate")
+define_mem("art", "perf")
+
 package(
 	default_visibility = [
 	"//visibility:public", ],
