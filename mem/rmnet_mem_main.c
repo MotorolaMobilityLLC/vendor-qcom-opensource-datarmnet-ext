@@ -465,7 +465,11 @@ static void mem_update_pool_work(struct work_struct *work)
 	int new_size;
 
 	local_bh_disable();
+#if (PAGE_SIZE  == 4096)
 	for (i = 0; i < POOL_LEN; i++) {
+#elif (PAGE_SIZE  == 16384)
+	for (i = 2; i < POOL_LEN; i++) {
+#endif
 	/* If PB ind is active and max pool has been configured
 	 * new pool size is max of the two.
 	 */
@@ -473,7 +477,7 @@ static void mem_update_pool_work(struct work_struct *work)
 			    MAX_VOTE(rmnet_mem_pb_ind_max[i], target_pool_size[i]) :
 			    target_pool_size[i];
 
-		rmnet_mem_adjust(new_size, i);
+		rmnet_mem_adjust(new_size, get_order(4096 * (1 << i)));
 	}
 	local_bh_enable();
 
