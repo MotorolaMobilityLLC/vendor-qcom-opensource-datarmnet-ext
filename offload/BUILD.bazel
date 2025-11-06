@@ -12,3 +12,6 @@ define_offload("vienna", "perf")
 
 define_offload("lahaina", "consolidate")
 define_offload("lahaina", "perf")
+
+define_offload("art", "consolidate")
+define_offload("art", "perf")
