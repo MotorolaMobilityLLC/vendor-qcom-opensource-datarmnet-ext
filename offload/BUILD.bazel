@@ -15,3 +15,6 @@ define_offload("lahaina", "perf")
 
 define_offload("art", "consolidate")
 define_offload("art", "perf")
+
+define_offload("art16k", "consolidate")
+define_offload("art16k", "perf")
