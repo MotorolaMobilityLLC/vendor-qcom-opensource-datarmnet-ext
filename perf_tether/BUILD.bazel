@@ -15,3 +15,6 @@ define_perf_tether("lahaina", "perf")
 
 define_perf_tether("art", "consolidate")
 define_perf_tether("art", "perf")
+
+define_perf_tether("art16k", "consolidate")
+define_perf_tether("art16k", "perf")
