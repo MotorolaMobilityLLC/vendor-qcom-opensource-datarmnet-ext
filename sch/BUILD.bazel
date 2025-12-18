@@ -12,3 +12,6 @@ define_sch("vienna", "perf")
 
 define_sch("art", "consolidate")
 define_sch("art", "perf")
+
+define_sch("art16k", "consolidate")
+define_sch("art16k", "perf")
