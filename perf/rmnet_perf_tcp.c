@@ -298,10 +298,14 @@ rmnet_perf_sk_lookup(struct rmnet_perf_quickack_tuple *tuple,
 
 	if (tuple->ip_proto == 4)
 		return inet_lookup_established(net,
-#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 15, 0))
 					       &tcp_hashinfo,
-#else
+#elif (LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0))
 					       net->ipv4.tcp_death_row.hashinfo,
+#else
+					       /* Nothing! The helper now
+						* implictly grabs the hash.
+						*/
 #endif
 					       tuple->v4_saddr,
 					       tuple->sport, tuple->v4_daddr,
@@ -314,10 +318,14 @@ rmnet_perf_sk_lookup(struct rmnet_perf_quickack_tuple *tuple,
 	 * dport in host order ;)
 	 */
 	return __inet6_lookup_established(net,
-#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 15, 0))
 					  &tcp_hashinfo,
-#else
+#elif (LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0))
 					  net->ipv4.tcp_death_row.hashinfo,
+#else
+					  /* Nothing! The helper now implicitly
+					   * grabs the hash.
+					   */
 #endif
 					  &tuple->v6_saddr,
 					  tuple->sport, &tuple->v6_daddr,
