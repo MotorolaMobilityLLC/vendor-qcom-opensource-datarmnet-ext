@@ -30,6 +30,7 @@
 #include "rmnet_trace.h"
 #include "rmnet_shs_wq_genl.h"
 #include "rmnet_shs_ll.h"
+#include "rmnet_shs_ngenl.h"
 
 #include <linux/module.h>
 #include <linux/cpumask.h>
@@ -1496,14 +1497,20 @@ enum hrtimer_restart rmnet_shs_wake_ring(struct hrtimer *t)
 
 enum hrtimer_restart rmnet_shs_lpm_ring(struct hrtimer *t)
 {
+#ifdef CONFIG_RMNET_SHS_LEGACY_NETLINK
 	struct rmnet_shs_msg_resp boost_msg;
+#endif /* CONFIG_RMNET_SHS_LEGACY_NETLINK */
 	struct timespec64 time;
 
 	/* Create boost msg and deliver using direct msg channel to shsusrd */
+#ifdef CONFIG_RMNET_SHS_LEGACY_NETLINK
 	rmnet_shs_create_ping_boost_msg_resp(rmnet_shs_perf_duration, &boost_msg);
 	rmnet_shs_genl_msg_direct_send_to_userspace(&boost_msg);
-	ktime_get_boottime_ts64(&time);
+#else
+	rmnet_shs_ngenl_cmd_ping_ind_multicast(rmnet_shs_perf_duration);
+#endif /* CONFIG_RMNET_SHS_LEGACY_NETLINK */
 
+	ktime_get_boottime_ts64(&time);
 	rmnet_shs_cfg.lpm_ring =  ktime_set(time.tv_sec, time.tv_nsec);
 
 	return HRTIMER_NORESTART;
@@ -1854,7 +1861,9 @@ int rmnet_shs_assign(struct sk_buff *skb, struct rmnet_shs_clnt_s *clnt_cfg)
 	struct rmnet_shs_cpu_node_s *cpu_node_tbl_p;
 	struct rmnet_priv *priv;
 	u8 boost_rel = 0;
+#ifdef CONFIG_RMNET_SHS_LEGACY_NETLINK
 	struct rmnet_shs_msg_resp boost_msg;
+#endif /* CONFIG_RMNET_SHS_LEGACY_NETLINK */
 	int cluster_mask = 0;
 	u8 refresh = 0;
 	/*deliver non TCP/UDP packets right away*/
@@ -1865,8 +1874,12 @@ int rmnet_shs_assign(struct sk_buff *skb, struct rmnet_shs_clnt_s *clnt_cfg)
 		if (boost_rel) {
 			/* If we are here we just saw a ICMP packet.*/
 			rmnet_shs_deliver_skb(skb);
+#ifdef CONFIG_RMNET_SHS_LEGACY_NETLINK
 			rmnet_shs_create_ping_boost_msg_resp(PERF_DISABLE, &boost_msg);
 			rmnet_shs_genl_msg_direct_send_to_userspace(&boost_msg);
+#else
+			rmnet_shs_ngenl_cmd_ping_ind_multicast(PERF_DISABLE);
+#endif /* CONFIG_RMNET_SHS_LEGACY_NETLINK */
 		}
 		else {
 			rmnet_shs_deliver_skb(skb);

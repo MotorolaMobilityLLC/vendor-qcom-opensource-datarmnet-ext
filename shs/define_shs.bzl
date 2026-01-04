@@ -19,6 +19,14 @@ def define_shs(target, variant):
 	"//build/qcom_build_extensions:qtisocrepo_false": "//msm-kernel:{}".format(kernel_build_variant),
     })
 
+    shs_copts = ["-Wno-misleading-indentation"]
+    extra_srcs = []
+    # Add a conditional similar to this in case the shared memory file is needed
+    #
+    # if target == "art":
+    #    shs_copts.append("-DCONFIG_RMNET_SHS_SHARED_MEMORY")
+    #    shs_copts.append("-DCONFIG_RMNET_SHS_LEGACY_NETLINK")
+    #    extra_srcs.append("rmnet_shs_wq_mem.c")
 
     ddk_module(
         name = "{}_shs".format(kernel_build_variant),
@@ -40,16 +48,17 @@ def define_shs(target, variant):
             "rmnet_shs_wq.h",
             "rmnet_shs_wq_genl.c",
             "rmnet_shs_wq_genl.h",
-            "rmnet_shs_wq_mem.c",
             "rmnet_shs_wq_mem.h",
-        ],
+            "rmnet_shs_ngenl.c",
+            "rmnet_shs_ngenl.h",
+        ] + extra_srcs,
 	kernel_build = kernel_build,
 	deps = deps_shs + [
 		":include_headers",
 		"//vendor/qcom/opensource/datarmnet:{}_rmnet_core".format(kernel_build_variant),
 		"//vendor/qcom/opensource/datarmnet:rmnet_core_headers",
         ],
-        copts = ["-Wno-misleading-indentation"],
+        copts = shs_copts,
     )
 
     pkg_files(

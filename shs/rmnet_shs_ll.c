@@ -508,10 +508,8 @@ void rmnet_shs_remove_llflow(struct rmnet_shs_wq_flow_node  *node)
 	rm_err("SHS_LL: %s", " Uninstalled LL filter");
 }
 
-void rmnet_shs_print_llflow(struct rmnet_shs_wq_flow_node  *node)
+void rmnet_shs_print_llflow(struct rmnet_shs_wq_flow_info  *info)
 {
-	struct rmnet_shs_wq_flow_info  *info = &node->info;
-
 	pr_info("SHS_LL: proto valid %u src addr valid %u, dest addr valid %u, dest port valid %u, srcport valid %u, ip version %u seq %u\n",
 		info->proto_valid, info->src_addr_valid, info->dest_addr_valid,
 		info->dest_port_valid, info->src_port_valid, info->ip_version, info->seq);
@@ -537,11 +535,11 @@ void rmnet_shs_print_llflow(struct rmnet_shs_wq_flow_node  *node)
 
 	if (info->ip_version == 6 && (info->dest_addr_valid) && (info->src_addr_valid )) {
 		pr_info("New flow info->dest_addr %pI6/%pI6\n",
-			&node->info.dest_ip_addr.v6_daddr,
-			&node->info.dest_ip_addr_mask.v6_mask);
+			&info->dest_ip_addr.v6_daddr,
+			&info->dest_ip_addr_mask.v6_mask);
 		pr_info("New flow info->src_addr %pI6/%pI6\n",
-			&node->info.src_ip_addr.v6_saddr,
-			&node->info.src_ip_addr_mask.v6_mask);
+			&info->src_ip_addr.v6_saddr,
+			&info->src_ip_addr_mask.v6_mask);
 	}
 }
 
@@ -576,7 +574,7 @@ void rmnet_shs_add_llflow(struct rmnet_shs_wq_flow_node  *node)
 	rmnet_shs_filter_count++;
 
 	if (rmnet_shs_debug)
-		rmnet_shs_print_llflow(node);
+		rmnet_shs_print_llflow(&node->info);
 	/* Room for improvement if hash is not just the src address 1st int for v6 */
 	hash_add(rmnet_shs_ll_filter_ht, &node->list, node->info.src_ip_addr.saddr);
 	spin_unlock_bh(&rmnet_shs_ll_ht_splock);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2018-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <linux/kernel.h>
@@ -18,6 +18,7 @@
 #include "rmnet_shs_wq_mem.h"
 #include "rmnet_shs_common.h"
 #include "rmnet_shs_modules.h"
+#include "rmnet_shs_ngenl.h"
 #include "rmnet_module.h"
 
 static int rmnet_shs_dev_notify_cb(struct notifier_block *nb,
@@ -47,6 +48,10 @@ int __init rmnet_shs_module_init(void)
 	}
 	rmnet_shs_wq_mem_init();
 
+	if (rmnet_shs_ngenl_register())
+		pr_err("%s(): Failed to register %s genl family\n",
+		       __func__, RMNET_SHS_NGENL_FAMILY_NAME);
+
 	return register_netdevice_notifier(&rmnet_shs_dev_notifier);
 }
 
@@ -55,6 +60,8 @@ void __exit rmnet_shs_module_exit(void)
 {
 	trace_rmnet_shs_high(RMNET_SHS_MODULE, RMNET_SHS_MODULE_EXIT,
 			    0xDEF, 0xDEF, 0xDEF, 0xDEF, NULL, NULL);
+
+	rmnet_shs_ngenl_unregister();
 	unregister_netdevice_notifier(&rmnet_shs_dev_notifier);
 
 	rmnet_shs_wq_mem_deinit();

@@ -7,6 +7,7 @@
 #include "rmnet_shs.h"
 #include "rmnet_shs_wq_genl.h"
 #include "rmnet_shs_wq_mem.h"
+#include "rmnet_shs_ngenl.h"
 #include <uapi/linux/rmnet_shs.h>
 #include <linux/workqueue.h>
 #include <linux/list_sort.h>
@@ -296,9 +297,8 @@ void rmnet_shs_wq_create_new_flow(struct rmnet_shs_skbn_s *node_p)
 		/* Default 0 for segmentation */
 		node_p->hstats->segs_per_skb = 0;
 
-		/* Start TCP flows with segmentation if userspace connected */
-		if (rmnet_shs_userspace_connected &&
-		    node_p->hstats->skb_tport_proto == IPPROTO_TCP)
+		/* Start TCP flows with segmentation */
+		if (node_p->hstats->skb_tport_proto == IPPROTO_TCP)
 			node_p->hstats->segs_per_skb = RMNET_SHS_SEGS_PER_SKB_DEFAULT;
 
 		node_p->hstats->node = node_p;
@@ -873,11 +873,16 @@ void rmnet_shs_wq_update_stats(void)
 	}
 	rcu_read_unlock();
 
+#ifdef CONFIG_RMNET_SHS_LEGACY_NETLINK
 	if (rmnet_shs_userspace_connected) {
 		rm_err("%s", "SHS_UPDATE: Userspace connected, relying on userspace evaluation");
 		rmnet_shs_wq_mem_update_global();
 		rmnet_shs_genl_send_int_to_userspace_no_info(RMNET_SHS_SYNC_RESP_INT);
 	}
+#else
+	rmnet_shs_ngenl_send_flows();
+#endif /* CONFIG_RMNET_SHS_LEGACY_NETLINK */
+
 	rmnet_shs_wq_filter();
 }
 
