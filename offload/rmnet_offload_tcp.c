@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 /* rmnet_offload TCP optimization engine */
@@ -11,6 +11,7 @@
 #include "rmnet_offload_engine.h"
 #include "rmnet_offload_stats.h"
 #include "rmnet_offload_knob.h"
+#include "rmnet_offload_tcp.h"
 
 union rmnet_offload_tcp_opts {
 	struct rmnet_offload_tcphdr rotopt_tcp;

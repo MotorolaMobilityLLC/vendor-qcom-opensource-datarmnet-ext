@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <linux/types.h>
@@ -678,7 +678,7 @@ void rmnet_wlan_connection_flush(void)
 	cancel_delayed_work_sync(&rmnet_wlan_connection_work.ws);
 }
 
-void rmnet_wlan_ll_tuple_match(struct sk_buff *skb)
+static void rmnet_wlan_ll_tuple_match(struct sk_buff *skb)
 {
 	int protocol = -1;
 	struct rmnet_wlan_ll_tuple * tuple =

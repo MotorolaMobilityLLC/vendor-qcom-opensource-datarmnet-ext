@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2020-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2023-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <linux/module.h>
@@ -84,7 +84,7 @@ static void shs_update_pb_cpu_policy(struct work_struct *work)
 	cpus_read_unlock();
 }
 
-void rmnet_shs_reset_freq(void)
+static void rmnet_shs_reset_freq(void)
 {
 	struct cpu_freq *boost;
 	int i;

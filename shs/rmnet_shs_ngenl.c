@@ -464,8 +464,8 @@ err0:
 	return ret;
 }
 
-u8 rmnet_shs_ngenl_process_flow_move_req(u16 move_dest_cpu, u16 move_curr_cpu,
-					u32 flow_hash, u32 move_sugg_type)
+static u8 rmnet_shs_ngenl_process_flow_move_req(u16 move_dest_cpu, u16 move_curr_cpu,
+						u32 flow_hash, u32 move_sugg_type)
 {
 	u8 rc = EINVAL;
 
@@ -997,8 +997,8 @@ err0:
 	return ret;
 }
 
-void rmnet_shs_ngenl_fill_ll_flow_info(struct nlattr **attrs,
-				       struct rmnet_shs_wq_flow_info *flow)
+static void rmnet_shs_ngenl_fill_ll_flow_info(struct nlattr **attrs,
+					      struct rmnet_shs_wq_flow_info *flow)
 {
 	memset(flow, 0, sizeof(struct rmnet_shs_wq_flow_info));
 
