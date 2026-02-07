@@ -39,7 +39,17 @@ static int rmnet_vnd_total;
 /* Enable smart hashing capability upon call to initialize module*/
 int __init rmnet_shs_module_init(void)
 {
-	pr_info("%s(): Loaded rmnet SHS module \n", __func__);
+	int rc = 0;
+
+	pr_info("%s(): Loading rmnet SHS module\n", __func__);
+
+	rc = rmnet_shs_ngenl_register();
+	if (rc) {
+		pr_err("%s(): Failed to register %s genl family\n",
+		       __func__, RMNET_SHS_NGENL_FAMILY_NAME);
+		return rc;
+	}
+
 	trace_rmnet_shs_high(RMNET_SHS_MODULE, RMNET_SHS_MODULE_INIT,
 			    0xDEF, 0xDEF, 0xDEF, 0xDEF, NULL, NULL);
 
@@ -47,10 +57,6 @@ int __init rmnet_shs_module_init(void)
 		rm_err("%s", "SHS_GNL: Failed to init generic netlink");
 	}
 	rmnet_shs_wq_mem_init();
-
-	if (rmnet_shs_ngenl_register())
-		pr_err("%s(): Failed to register %s genl family\n",
-		       __func__, RMNET_SHS_NGENL_FAMILY_NAME);
 
 	return register_netdevice_notifier(&rmnet_shs_dev_notifier);
 }
@@ -61,11 +67,11 @@ void __exit rmnet_shs_module_exit(void)
 	trace_rmnet_shs_high(RMNET_SHS_MODULE, RMNET_SHS_MODULE_EXIT,
 			    0xDEF, 0xDEF, 0xDEF, 0xDEF, NULL, NULL);
 
-	rmnet_shs_ngenl_unregister();
 	unregister_netdevice_notifier(&rmnet_shs_dev_notifier);
 
 	rmnet_shs_wq_mem_deinit();
 	rmnet_shs_wq_genl_deinit();
+	rmnet_shs_ngenl_unregister();
 
 	pr_info("%s(): Exiting rmnet SHS module\n", __func__);
 }

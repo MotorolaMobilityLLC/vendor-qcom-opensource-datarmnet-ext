@@ -99,6 +99,8 @@ static const struct genl_multicast_group rmnet_shs_ngenl_mcgrps[] = {
 	[RMNET_SHS_NGENL_MULTICAST_GROUP_0] = { .name = RMNET_SHS_NGENL_MULTICAST_NAME_0, },
 };
 
+static struct page *rmnet_shs_ngenl_cmd_flow_list_ind_page = NULL;
+
 int rmnet_shs_ngenl_cmd_flow_move_req_doit(struct sk_buff *skb, struct genl_info *info);
 int rmnet_shs_ngenl_cmd_flow_segmentation_req_doit(struct sk_buff *skb, struct genl_info *info);
 int rmnet_shs_ngenl_cmd_quick_ack_req_doit(struct sk_buff *skb, struct genl_info *info);
@@ -173,38 +175,44 @@ struct genl_family rmnet_shs_ngenl_family __ro_after_init = {
 
 void rmnet_shs_ngenl_send_flows(void)
 {
+	void *msg_head = NULL, *flows_attr = NULL, *vaddr = NULL;
 	struct rmnet_shs_wq_hstat_s *hnode = NULL;
 	struct rmnet_shs_skbn_s *node_p = NULL;
-	uint16_t idx = 0;
-	void *msg_head, *flows_attr;
-	struct sk_buff *skb;
-	int size = 0;
-	int num_flows = 0;
+	u16 sport = 0, dport = 0, idx = 0;
+	struct sk_buff *skb = NULL;
 	u64 pb_marker_seq = 0;
-	u16 sport = 0, dport = 0;
+	int refcnt = 0;
 
-	list_for_each_entry_rcu(hnode, &rmnet_shs_wq_hstat_tbl, hstat_node_id) {
-		if (num_flows >= MAX_SHSUSRD_FLOWS) {
-			break;
-		}
-
-		num_flows++;
+	refcnt = page_ref_count(rmnet_shs_ngenl_cmd_flow_list_ind_page);
+	if (refcnt != 1) {
+		pr_err("%s(): Page has invalid refcount %d\n", __func__, refcnt);
+		goto err0;
 	}
 
-	/* Approximate space for nested and non nested attributes*/
-	size = 100 + (num_flows * 200);
-	skb = genlmsg_new(size, GFP_ATOMIC);
-	if (!skb)
+	page_ref_inc(rmnet_shs_ngenl_cmd_flow_list_ind_page);
+	vaddr = page_address(rmnet_shs_ngenl_cmd_flow_list_ind_page);
+	memset(vaddr, 0, RMNET_SHS_NGENL_CMD_FLOW_LIST_IND_SIZE);
+
+	skb = build_skb(vaddr, RMNET_SHS_NGENL_CMD_FLOW_LIST_IND_SIZE);
+	if (!skb) {
+		/* The reference to the page needs to be explicitly decremented in this case
+		 * only. In all other cases, the reference will automatically be decremented
+		 * when the skb is freed.
+		 */
+		put_page(rmnet_shs_ngenl_cmd_flow_list_ind_page);
+		pr_err("%s(): Failed to allocate skb for multicast\n", __func__);
 		goto err0;
+	}
 
 	msg_head = genlmsg_put(skb, 0, 0, &rmnet_shs_ngenl_family, 0,
 			       RMNET_SHS_NGENL_CMD_FLOW_LIST_IND);
-	if (!msg_head)
+	if (!msg_head) {
+		pr_err("%s(): Failed to assign message header\n", __func__);
 		goto err1;
-
-	if (rmnet_shs_cfg.port) {
-		pb_marker_seq = rmnet_shs_cfg.port->stats.pb_marker_seq;
 	}
+
+	if (rmnet_shs_cfg.port)
+		pb_marker_seq = rmnet_shs_cfg.port->stats.pb_marker_seq;
 
 	if (nla_put_u64_64bit(skb, RMNET_SHS_NGENL_ATTR_CURR_TIME, ktime_get_boottime_ns(),
 			      RMNET_SHS_NGENL_ATTR_PAD) ||
@@ -213,24 +221,36 @@ void rmnet_shs_ngenl_send_flows(void)
 	    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_ISOLATION_MASK, rmnet_shs_halt_mask) ||
 	    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_RESERVE_MASK, rmnet_shs_reserve_mask) ||
 	    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_TITANIUM_MASK, 0x0) ||
-	    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_ONLINE_MASK, rmnet_shs_get_online_mask()))
+	    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_ONLINE_MASK, rmnet_shs_get_online_mask())) {
+		pr_err("%s(): Failed to assign common attributes\n", __func__);
 		goto err1;
+	}
 
 	flows_attr = nla_nest_start(skb, RMNET_SHS_NGENL_ATTR_FLOW_LIST);
-	if (!flows_attr)
+	if (!flows_attr) {
+		pr_err("%s(): Failed to start first level nesting\n", __func__);
 		goto err1;
+	}
 
 	rcu_read_lock();
 	list_for_each_entry_rcu(hnode, &rmnet_shs_wq_hstat_tbl, hstat_node_id) {
 		void *flow_attr;
 
 		flow_attr = nla_nest_start(skb, RMNET_SHS_NGENL_ATTR_FLOW_ENTRY);
-		if (!flow_attr)
-			goto err1;
+		if (!flow_attr) {
+			pr_err("%s(): Failed to start second level nesting\n", __func__);
+			goto err2;
+		}
 
 		node_p = rcu_dereference(hnode->node);
-		if (!node_p)
-			goto err1;
+		if (!node_p) {
+			/* This is the only case where it is acceptable to continue with the
+			 * processing as there is no error due to lack of memory while copying.
+			 */
+			pr_err("%s(): Failed to dereference node\n", __func__);
+			nla_nest_cancel(skb, flow_attr);
+			continue;
+		}
 
 		if (hnode->skb_tport_proto == IPPROTO_TCP) {
 			sport = node_p->trans_hdr.tp.source;
@@ -264,21 +284,27 @@ void rmnet_shs_ngenl_send_flows(void)
 		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_L4S, node_p->l4s) ||
 		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_TRUE_LL,
 			       hnode->low_latency == RMNET_SHS_TRUE_LOW_LATENCY) ||
-		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_ECN_CAPABLE, node_p->ecn_capable))
-			goto err1;
+		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_ECN_CAPABLE, node_p->ecn_capable)) {
+			pr_err("%s(): Failed to assign common flow attributes\n", __func__);
+			goto err2;
+		}
 
 		if (node_p->ip_fam == SHSUSR_IPV4) {
 			if (nla_put_u32(skb, RMNET_SHS_NGENL_ATTR_FLOW_SADDR4,
 					node_p->ip_hdr.v4hdr.saddr) ||
 			    nla_put_u32(skb, RMNET_SHS_NGENL_ATTR_FLOW_DADDR4,
-					node_p->ip_hdr.v4hdr.daddr))
-				goto err1;
+					node_p->ip_hdr.v4hdr.daddr)) {
+				pr_err("%s(): Failed to assign flow IPv4 address\n", __func__);
+				goto err2;
+			}
 		} else if (node_p->ip_fam == SHSUSR_IPV6) {
 			if (nla_put(skb, RMNET_SHS_NGENL_ATTR_FLOW_SADDR6,
 				    16, &(node_p->ip_hdr.v6hdr.saddr)) ||
 			    nla_put(skb, RMNET_SHS_NGENL_ATTR_FLOW_DADDR6,
-				    16, &(node_p->ip_hdr.v6hdr.daddr)))
-				goto err1;
+				    16, &(node_p->ip_hdr.v6hdr.daddr))) {
+				pr_err("%s(): Failed to assign flow IPv6 address\n", __func__);
+				goto err2;
+			}
 		}
 
 		nla_nest_end(skb, flow_attr);
@@ -288,8 +314,10 @@ void rmnet_shs_ngenl_send_flows(void)
 
 	nla_nest_end(skb, flows_attr);
 
-	if (nla_put_u32(skb, RMNET_SHS_NGENL_ATTR_FLOW_COUNT, idx))
+	if (nla_put_u32(skb, RMNET_SHS_NGENL_ATTR_FLOW_COUNT, idx)) {
+		pr_err("%s(): Failed to assign flow count\n", __func__);
 		goto err1;
+	}
 
 	genlmsg_end(skb, msg_head);
 
@@ -297,7 +325,13 @@ void rmnet_shs_ngenl_send_flows(void)
 			  GFP_ATOMIC);
 	goto err0;
 
+err2:
+	/* This label is only reached from inside the RCU-protected section */
+	rcu_read_unlock();
 err1:
+	/* This label can be reached either after err2 (RCU already unlocked)
+	 * or directly from outside the RCU-protected section.
+	 */
 	nlmsg_free(skb);
 err0:
 	return;
@@ -346,9 +380,9 @@ static int rmnet_shs_ngenl_validate_flow_request(struct genl_info *info, u16 *fl
 	}
 
 	*flow_count = nla_get_u16(info->attrs[RMNET_SHS_NGENL_ATTR_FLOW_COUNT]);
-	if (*flow_count > MAX_SHSUSRD_FLOWS) {
+	if (*flow_count > RMNET_SHS_NGENL_MAX_FLOWS) {
 		pr_err("%s(): Number of flows %u greater than supported max %u\n",
-		       __func__, *flow_count, MAX_SHSUSRD_FLOWS);
+		       __func__, *flow_count, RMNET_SHS_NGENL_MAX_FLOWS);
 		return -ERANGE;
 	}
 
@@ -1175,11 +1209,38 @@ err0:
 
 int rmnet_shs_ngenl_register(void)
 {
-	return genl_register_family(&rmnet_shs_ngenl_family);
+	struct page *page = NULL;
+	int rc = 0;
+
+	page = __dev_alloc_pages(GFP_ATOMIC,
+				 get_order(RMNET_SHS_NGENL_CMD_FLOW_LIST_IND_SIZE));
+	if (!page) {
+		pr_err("%s(): Could not allocate page of size %u order %u\n",
+		       __func__, RMNET_SHS_NGENL_CMD_FLOW_LIST_IND_SIZE,
+		       get_order(RMNET_SHS_NGENL_CMD_FLOW_LIST_IND_SIZE));
+		rc = -ENOMEM;
+		goto err0;
+	}
+
+	rmnet_shs_ngenl_cmd_flow_list_ind_page = page;
+
+	rc = genl_register_family(&rmnet_shs_ngenl_family);
+	if (rc) {
+		pr_err("%s(): Failed to register genl family with error %d\n", __func__, rc);
+		goto err1;
+	}
+
+	goto err0;
+
+err1:
+	put_page(rmnet_shs_ngenl_cmd_flow_list_ind_page);
+err0:
+	return rc;
 }
 
 void rmnet_shs_ngenl_unregister(void)
 {
+	put_page(rmnet_shs_ngenl_cmd_flow_list_ind_page);
 	genl_unregister_family(&rmnet_shs_ngenl_family);
 }
 

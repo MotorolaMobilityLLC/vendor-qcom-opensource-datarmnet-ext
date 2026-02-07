@@ -2053,7 +2053,7 @@ int rmnet_shs_assign(struct sk_buff *skb, struct rmnet_shs_clnt_s *clnt_cfg)
 			break;
 		}
 
-		if (atomic_long_read(&rmnet_shs_cfg.num_flows) > MAX_FLOWS) {
+		if (atomic_long_read(&rmnet_shs_cfg.num_flows) >= RMNET_SHS_NGENL_MAX_FLOWS) {
 			rmnet_shs_crit_err[RMNET_SHS_MAX_FLOWS]++;
 			break;
 		}

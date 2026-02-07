@@ -370,4 +370,7 @@ struct rmnet_shs_wq_flow_info {
 #define RMNET_SHS_NGENL_ATTR_FLOW_TIMEOUT		56
 #define RMNET_SHS_NGENL_ATTR_PAD			57
 
+#define RMNET_SHS_NGENL_MAX_FLOWS			300
+#define RMNET_SHS_NGENL_CMD_FLOW_LIST_IND_SIZE		65536
+
 #endif /*_RMNET_SHS_UAPI_H_*/
