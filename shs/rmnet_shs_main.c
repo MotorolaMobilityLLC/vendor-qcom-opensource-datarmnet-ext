@@ -1311,6 +1311,7 @@ static void rmnet_shs_chain_to_skb_list(struct sk_buff *skb,
 	node->bif = RMNET_SKB_CB(skb)->bif;
 	node->ack_thresh = RMNET_SKB_CB(skb)->ack_thresh;
 
+	node->rx_dscp_pkts += rmnet_shs_is_dscp_set(skb);
 	node->num_skb_bytes += skb->len;
 	node->skb_list.num_parked_bytes += skb->len;
 	rmnet_shs_cfg.num_bytes_parked  += skb->len;
@@ -1962,6 +1963,7 @@ int rmnet_shs_assign(struct sk_buff *skb, struct rmnet_shs_clnt_s *clnt_cfg)
 					node_p->num_coal_skb += 1;
 					node_p->hw_coal_bytes += RMNET_SKB_CB(skb)->coal_bytes;
 					node_p->hw_coal_bufsize += RMNET_SKB_CB(skb)->coal_bufsize;
+					node_p->rx_dscp_pkts += rmnet_shs_is_dscp_set(skb);
 					rmnet_shs_ll_handler(skb, clnt_cfg);
 					return 0;
 				}
@@ -2127,6 +2129,7 @@ int rmnet_shs_assign(struct sk_buff *skb, struct rmnet_shs_clnt_s *clnt_cfg)
 			node_p->num_coal_skb += 1;
 			node_p->hw_coal_bytes += RMNET_SKB_CB(skb)->coal_bytes;
 			node_p->hw_coal_bufsize += RMNET_SKB_CB(skb)->coal_bufsize;
+			node_p->rx_dscp_pkts += rmnet_shs_is_dscp_set(skb);
 			rmnet_shs_ll_handler(skb, clnt_cfg);
 			return 0;
 		}

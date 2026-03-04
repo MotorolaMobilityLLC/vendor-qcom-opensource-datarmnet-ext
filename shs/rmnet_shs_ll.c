@@ -766,6 +766,7 @@ int rmnet_shs_ll_handler(struct sk_buff *skb, struct rmnet_shs_clnt_s *clnt_cfg)
 		if (!node_p->ecn_capable)
 			node_p->ecn_capable = rmnet_shs_is_skb_ecn_capable(skb);
 
+		node_p->rx_dscp_pkts += rmnet_shs_is_dscp_set(skb);
 		node_p->num_skb_bytes += skb->len;
 	}
 

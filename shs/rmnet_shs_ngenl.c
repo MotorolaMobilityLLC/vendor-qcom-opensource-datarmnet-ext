@@ -5,6 +5,7 @@
 
 #include <net/genetlink.h>
 #include <net/ipv6.h>
+#include "rmnet_module.h"
 #include "rmnet_shs_ngenl.h"
 #include "rmnet_shs_modules.h"
 #include "rmnet_shs_common.h"
@@ -12,7 +13,7 @@
 
 /* Update corresponding value in userspace */
 #define RMNET_SHS_NGENL_CMD_MAX RMNET_SHS_NGENL_CMD_FLOW_LL_RESP
-#define RMNET_SHS_NGENL_ATTR_MAX RMNET_SHS_NGENL_ATTR_PAD
+#define RMNET_SHS_NGENL_ATTR_MAX RMNET_SHS_NGENL_ATTR_RX_DSCP_PKTS
 
 static const struct nla_policy
 rmnet_shs_ngenl_cmd_flow_move_req_policy[RMNET_SHS_NGENL_ATTR_MAX + 1] = {
@@ -173,6 +174,89 @@ struct genl_family rmnet_shs_ngenl_family __ro_after_init = {
 	.n_mcgrps = ARRAY_SIZE(rmnet_shs_ngenl_mcgrps),
 };
 
+uint32_t rmnet_shs_genl_rx_pkt_size[RMNET_SHS_NGENL_RX_PKT_SIZE_1500_1599 + 1];
+
+static void rmnet_shs_genl_rx_pkt_parse(u16 len, u8 count)
+{
+	u32 index;
+
+	/* Clamp length to maximum supported size of 1500 bytes */
+	if (len > 1500)
+		len = 1500;
+
+	/* Calculate bucket index (0-15)
+	 * Packets 0-99 -> 0, 100-199 -> 1, ..., 1400-1499 -> 14, 1500 -> 15
+	 */
+	index = len / 100;
+
+	rmnet_shs_genl_rx_pkt_size[index] += count;
+}
+
+static void rmnet_shs_genl_reset_rx_pkt_size(void)
+{
+	memset(rmnet_shs_genl_rx_pkt_size, 0,
+	       (RMNET_SHS_NGENL_RX_PKT_SIZE_1500_1599 + 1) * sizeof(uint32_t));
+}
+
+static const struct rmnet_module_hook_register_info
+rmnet_shs_ngenl_module_hooks[] = {
+	{
+		.hooknum = RMNET_MODULE_HOOK_SHS_NGENL_RX_PKT_PARSE,
+		.func = rmnet_shs_genl_rx_pkt_parse,
+	},
+};
+
+static bool rmnet_shs_ngenl_has_nonzero_pkt_sizes(void)
+{
+	int i = 0;
+
+	for (i = 0; i <= RMNET_SHS_NGENL_RX_PKT_SIZE_1500_1599; i++) {
+		if (rmnet_shs_genl_rx_pkt_size[i] != 0)
+			return true;
+	}
+	return false;
+}
+
+static int rmnet_shs_ngenl_add_pkt_sizes(struct sk_buff *skb)
+{
+	struct nlattr *size_list_attr, *size_entry_attr;
+	int i;
+
+	/* Check if there are any non-zero packet sizes */
+	if (!rmnet_shs_ngenl_has_nonzero_pkt_sizes())
+		return 0;
+
+	size_list_attr = nla_nest_start(skb, RMNET_SHS_NGENL_ATTR_RX_SIZE_LIST);
+	if (!size_list_attr) {
+		pr_err("%s(): Failed to start packet size list nesting\n", __func__);
+		return -EMSGSIZE;
+	}
+
+	for (i = 0; i <= RMNET_SHS_NGENL_RX_PKT_SIZE_1500_1599; i++) {
+		/* Skip zero entries */
+		if (rmnet_shs_genl_rx_pkt_size[i] == 0)
+			continue;
+
+		size_entry_attr = nla_nest_start(skb, RMNET_SHS_NGENL_ATTR_RX_SIZE_ENTRY);
+		if (!size_entry_attr) {
+			pr_err("%s(): Failed to start packet size entry nesting\n", __func__);
+			return -EMSGSIZE;
+		}
+
+		if (nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_RX_PKT_SIZE_RANGE, i) ||
+		    nla_put_u32(skb, RMNET_SHS_NGENL_ATTR_RX_PKT_SIZE_COUNT,
+				rmnet_shs_genl_rx_pkt_size[i])) {
+			pr_err("%s(): Failed to add packet size attributes\n", __func__);
+			return -EMSGSIZE;
+		}
+
+		nla_nest_end(skb, size_entry_attr);
+	}
+
+	nla_nest_end(skb, size_list_attr);
+	return 0;
+}
+
 void rmnet_shs_ngenl_send_flows(void)
 {
 	void *msg_head = NULL, *flows_attr = NULL, *vaddr = NULL;
@@ -182,6 +266,7 @@ void rmnet_shs_ngenl_send_flows(void)
 	struct sk_buff *skb = NULL;
 	u64 pb_marker_seq = 0;
 	int refcnt = 0;
+	int rc = 0;
 
 	refcnt = page_ref_count(rmnet_shs_ngenl_cmd_flow_list_ind_page);
 	if (refcnt != 1) {
@@ -223,6 +308,13 @@ void rmnet_shs_ngenl_send_flows(void)
 	    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_TITANIUM_MASK, 0x0) ||
 	    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_ONLINE_MASK, rmnet_shs_get_online_mask())) {
 		pr_err("%s(): Failed to assign common attributes\n", __func__);
+		goto err1;
+	}
+
+	/* Add packet size statistics if available */
+	rc = rmnet_shs_ngenl_add_pkt_sizes(skb);
+	if (rc < 0) {
+		pr_err("%s(): Failed to add packet sizes\n", __func__);
 		goto err1;
 	}
 
@@ -284,7 +376,9 @@ void rmnet_shs_ngenl_send_flows(void)
 		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_L4S, node_p->l4s) ||
 		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_TRUE_LL,
 			       hnode->low_latency == RMNET_SHS_TRUE_LOW_LATENCY) ||
-		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_ECN_CAPABLE, node_p->ecn_capable)) {
+		    nla_put_u8(skb, RMNET_SHS_NGENL_ATTR_FLOW_ECN_CAPABLE, node_p->ecn_capable) ||
+		    nla_put_u64_64bit(skb, RMNET_SHS_NGENL_ATTR_RX_DSCP_PKTS,
+				      node_p->rx_dscp_pkts, RMNET_SHS_NGENL_ATTR_PAD)) {
 			pr_err("%s(): Failed to assign common flow attributes\n", __func__);
 			goto err2;
 		}
@@ -334,6 +428,7 @@ err1:
 	 */
 	nlmsg_free(skb);
 err0:
+	rmnet_shs_genl_reset_rx_pkt_size();
 	return;
 }
 
@@ -887,38 +982,39 @@ err0:
 
 int rmnet_shs_ngenl_cmd_phy_change(struct sk_buff *skb, struct genl_info *info)
 {
-	struct sk_buff *resp_skb;
-	void *msg_head;
-	int rc = 0;
+	struct sk_buff *resp_skb = NULL;
 	u8 old_cpu = 0, new_cpu = 0;
+	void *msg_head = NULL;
+	u8 status_code = 0;
+	int rc = 0;
 
-	if (!info->attrs[RMNET_SHS_NGENL_ATTR_PHY_OLD_CPU]) {
-		pr_err("%s(): Missing RMNET_SHS_NGENL_ATTR_PHY_OLD_CPU attribute\n", __func__);
+	if ((!info->attrs[RMNET_SHS_NGENL_ATTR_PHY_OLD_CPU]) ||
+	    (!info->attrs[RMNET_SHS_NGENL_ATTR_PHY_NEW_CPU])) {
+		pr_err("%s(): Missing CPU attributes\n", __func__);
 		return -EINVAL;
 	}
 
 	old_cpu = nla_get_u8(info->attrs[RMNET_SHS_NGENL_ATTR_PHY_OLD_CPU]);
+	new_cpu = nla_get_u8(info->attrs[RMNET_SHS_NGENL_ATTR_PHY_NEW_CPU]);
 
-	if (!info->attrs[RMNET_SHS_NGENL_ATTR_PHY_NEW_CPU]) {
-		pr_err("%s(): Missing RMNET_SHS_NGENL_ATTR_PHY_NEW_CPU attribute\n", __func__);
+	if ((old_cpu == rmnet_shs_cfg.phy_tcpu) || (new_cpu == rmnet_shs_cfg.phy_tcpu) ||
+	    (old_cpu == new_cpu))  {
+		pr_err("%s(): Invalid CPU attribute combinations\n", __func__);
 		return -EINVAL;
 	}
-
-	new_cpu = nla_get_u8(info->attrs[RMNET_SHS_NGENL_ATTR_PHY_NEW_CPU]);
 
 	resp_skb = genlmsg_new(NLMSG_GOODSIZE, GFP_KERNEL);
 	if (!resp_skb)
 		return -ENOMEM;
 
 	msg_head = genlmsg_put(resp_skb, info->snd_portid, info->snd_seq,
-				&rmnet_shs_ngenl_family, 0,
-				RMNET_SHS_NGENL_CMD_PHY_CHANGE_RESP);
+			       &rmnet_shs_ngenl_family, 0,
+			       RMNET_SHS_NGENL_CMD_PHY_CHANGE_RESP);
 	if (!msg_head) {
 		nlmsg_free(resp_skb);
 		return -EMSGSIZE;
 	}
 
-	u8 status_code = 23;
 	rc = nla_put_u8(resp_skb, RMNET_SHS_NGENL_ATTR_OP_STATUS_CODE,
 			status_code);
 	if (rc) {
@@ -927,6 +1023,11 @@ int rmnet_shs_ngenl_cmd_phy_change(struct sk_buff *skb, struct genl_info *info)
 	}
 
 	genlmsg_end(resp_skb, msg_head);
+
+	rmnet_shs_cfg.phy_tcpu = new_cpu;
+	rcu_read_lock();
+	rmnet_shs_switch_enable();
+	rcu_read_unlock();
 
 	return genlmsg_reply(resp_skb, info);
 }
@@ -1058,17 +1159,23 @@ static void rmnet_shs_ngenl_fill_ll_flow_info(struct nlattr **attrs,
 	if ((flow->dest_addr_valid) && (flow->ip_version == 4) && (!flow->dest_ip_addr_mask.mask))
 		flow->dest_ip_addr_mask.mask = 0xFFFFFFFF;
 
-	if (attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6] &&
-	    nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6])) {
-		memcpy(&flow->src_ip_addr.v6_saddr,
-		       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6]), sizeof(struct in6_addr));
-		flow->src_addr_valid = 1;
+	if (attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6]) {
+		if (nla_len(attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6]) == sizeof(struct in6_addr)) {
+			memcpy(&flow->src_ip_addr.v6_saddr,
+			       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6]),
+			       sizeof(struct in6_addr));
+			flow->src_addr_valid = 1;
+		}
 	}
 
-	if (attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6_MASK])
-		memcpy(&flow->src_ip_addr_mask.v6_mask,
-		       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6_MASK]),
-		       sizeof(struct in6_addr));
+	if (attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6_MASK]) {
+		if (nla_len(attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6_MASK]) ==
+		    sizeof(struct in6_addr)) {
+			memcpy(&flow->src_ip_addr_mask.v6_mask,
+			       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_SADDR6_MASK]),
+			       sizeof(struct in6_addr));
+		}
+	}
 
 	if ((flow->src_addr_valid) && (flow->ip_version == 6) &&
 	    (ipv6_addr_any(&flow->src_ip_addr_mask.v6_mask)))
@@ -1076,14 +1183,22 @@ static void rmnet_shs_ngenl_fill_ll_flow_info(struct nlattr **attrs,
 			      0xFFFFFFFF, 0xFFFFFFFF);
 
 	if (attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6]) {
-		memcpy(&flow->dest_ip_addr.v6_daddr,
-		       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6]), sizeof(struct in6_addr));
-		flow->dest_addr_valid = 1;
+		if (nla_len(attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6]) == sizeof(struct in6_addr)) {
+			memcpy(&flow->dest_ip_addr.v6_daddr,
+			       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6]),
+			       sizeof(struct in6_addr));
+			flow->dest_addr_valid = 1;
+		}
 	}
 
-	if (attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6_MASK])
-		memcpy(&flow->dest_ip_addr_mask.v6_mask,
-		       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6]), sizeof(struct in6_addr));
+	if (attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6_MASK]) {
+		if (nla_len(attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6_MASK]) ==
+		    sizeof(struct in6_addr)) {
+			memcpy(&flow->dest_ip_addr_mask.v6_mask,
+			       nla_data(attrs[RMNET_SHS_NGENL_ATTR_FLOW_DADDR6_MASK]),
+			       sizeof(struct in6_addr));
+		}
+	}
 
 	if ((flow->dest_addr_valid) && (flow->ip_version == 6) &&
 	    (ipv6_addr_any(&flow->dest_ip_addr_mask.v6_mask)))
@@ -1230,6 +1345,9 @@ int rmnet_shs_ngenl_register(void)
 		goto err1;
 	}
 
+	rmnet_module_hook_register(rmnet_shs_ngenl_module_hooks,
+				   ARRAY_SIZE(rmnet_shs_ngenl_module_hooks));
+
 	goto err0;
 
 err1:
@@ -1240,6 +1358,9 @@ err0:
 
 void rmnet_shs_ngenl_unregister(void)
 {
+	rmnet_module_hook_unregister(rmnet_shs_ngenl_module_hooks,
+				     ARRAY_SIZE(rmnet_shs_ngenl_module_hooks));
+
 	put_page(rmnet_shs_ngenl_cmd_flow_list_ind_page);
 	genl_unregister_family(&rmnet_shs_ngenl_family);
 }

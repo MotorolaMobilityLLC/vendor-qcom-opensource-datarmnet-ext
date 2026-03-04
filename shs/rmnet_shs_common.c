@@ -466,6 +466,13 @@ int rmnet_shs_is_skb_ecn_capable(struct sk_buff *skb)
 	return !!(dsfield & 0x3);
 }
 
+int rmnet_shs_is_dscp_set(struct sk_buff *skb)
+{
+	u8 dsfield = rmnet_shs_get_skb_dsfield(skb);
+
+	return !!(dsfield >> 2);
+}
+
 /* Forms a new hash from the incoming hash based on the number of cores
  * available for processing. This new hash will be stamped by
  * SHS module (for all the packets arriving with same incoming hash)

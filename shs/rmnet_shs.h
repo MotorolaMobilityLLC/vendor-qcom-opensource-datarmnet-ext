@@ -199,6 +199,7 @@ struct rmnet_shs_skbn_s {
 	u8 ll_flag;
 	u8 l4s;
 	u8 ecn_capable;
+	u64 rx_dscp_pkts;
 
 	/*Is SHS enabled for this flow*/
 	u8 mux_id;
