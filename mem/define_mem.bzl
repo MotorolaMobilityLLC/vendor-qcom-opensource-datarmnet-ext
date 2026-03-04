@@ -41,7 +41,7 @@ def define_mem(target, variant):
     )
 
     pkg_install(
-        name = "{}_datarmnet-ext_dist".format(kernel_build_variant),
+        name = "{}_datarmnet-ext_rmnet_mem_dist".format(kernel_build_variant),
         srcs = [":{}_rmnet_files".format(kernel_build_variant)],
         destdir = "out/target/product/{}/dlkm/lib/modules/".format(target),
     )

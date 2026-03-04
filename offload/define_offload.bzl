@@ -51,7 +51,7 @@ def define_offload(target, variant):
     )
 
     pkg_install(
-        name = "{}_datarment-ext_dist".format(kernel_build_variant),
+        name = "{}_datarment-ext_offload_dist".format(kernel_build_variant),
         srcs = [":{}_dist_files".format(kernel_build_variant)],
         destdir = "out/target/product/{}/dlkm/lib/modules/".format(target),
     )
