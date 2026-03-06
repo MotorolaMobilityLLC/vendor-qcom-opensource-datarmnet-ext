@@ -21,6 +21,9 @@
 #define MAX_POOL_O3 675
 #define MAX_POOL_O2 224
 
+#define LOW_POOL_O3 450
+#define LOW_POOL_O2 160
+
 #define MID_POOL_O3 603
 #define MID_POOL_O2 190
 

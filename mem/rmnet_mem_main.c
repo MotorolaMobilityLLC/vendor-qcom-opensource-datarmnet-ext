@@ -18,9 +18,13 @@ unsigned int rmnet_mem_pb_enable __read_mostly = 1;
 module_param(rmnet_mem_pb_enable, uint, 0644);
 MODULE_PARM_DESC(rmnet_mem_pb_enable, "rmnet_mem_pb_enable pb ind pool boosts");
 
-int max_pool_size[POOL_LEN] = { 0, 0, MAX_POOL_O2, MAX_POOL_O3};
+int max_pool_size[POOL_LEN] = { 0, 0, LOW_POOL_O2, LOW_POOL_O3};
 module_param_array(max_pool_size, int, NULL, 0644);
 MODULE_PARM_DESC(max_pool_size, "Max Pool size per order");
+
+int rmnet_mem_search_len[POOL_LEN] = { 0, 0, 30, 60};
+module_param_array(rmnet_mem_search_len, int, NULL, 0644);
+MODULE_PARM_DESC(rmnet_mem_search_len, "Search len for order");
 
 int cache_pool_size[POOL_LEN];
 module_param_array(cache_pool_size, int, NULL, 0444);
@@ -30,7 +34,7 @@ int static_pool_size[POOL_LEN];
 module_param_array(static_pool_size, int, NULL, 0444);
 MODULE_PARM_DESC(static_pool_size, "Pool size per order");
 
-int target_pool_size[POOL_LEN] = { 0, 0, MID_POOL_O2, MID_POOL_O3};
+int target_pool_size[POOL_LEN] = { 0, 0, LOW_POOL_O2, LOW_POOL_O3};
 module_param_array(target_pool_size, int, NULL, 0644);
 MODULE_PARM_DESC(target_pool_size, "Pool size wq will adjust to on run");
 
@@ -134,7 +138,7 @@ static int rmnet_mem_mode_notify(unsigned int pool_size)
 	unsigned long flags;
 
 	spin_lock_irqsave(&rmnet_mem_notifier.lock, flags);
-	raw_notifier_call_chain(&rmnet_mem_notifier.chain, pool_size, NULL);
+	raw_notifier_call_chain(&rmnet_mem_notifier.chain, (pool_size)? pool_size - 1:pool_size, NULL);
 	spin_unlock_irqrestore(&rmnet_mem_notifier.lock, flags);
 	return NOTIFY_OK;
 }
@@ -288,8 +292,8 @@ void rmnet_mem_cache_add(unsigned int order, bool force)
 				rmnet_mem_cache_adds[order]++;
 			}
 			/* Stop if gone through half of pool or cache has grown past half */
-			if (i++ > (static_pool_size[order] >> 3) ||
-			    (cache_pool_size[order] > (static_pool_size[order] >> 3))) {
+			if (i++ > (static_pool_size[order] >> 2) ||
+			    (cache_pool_size[order] > (static_pool_size[order] >> 2))) {
 				break;
 			}
 		}
@@ -364,7 +368,7 @@ struct page *rmnet_mem_get_pages_entry(gfp_t gfp_mask, unsigned int order, int *
 			}
 			list_rotate_left(&rmnet_mem_pool[j]);
 			i++;
-		} while (i <= 30);
+		} while (i <= rmnet_mem_search_len[j]);
 		if (page && pageorder) {
 			*pageorder = j;
 			break;

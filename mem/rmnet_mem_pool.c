@@ -95,7 +95,7 @@ int rmnet_mem_nl_cmd_peak_pool_size(struct sk_buff *skb, struct genl_info *info)
 
 		for (i = 0; i < POOL_LEN; i++) {
 			if (mem_info.valid_mask & 1 << i) {
-				if (mem_info.poolsize[i] > 0 && mem_info.poolsize[i] <= MAX_STATIC_POOL)
+				if (mem_info.poolsize[i] <= MAX_STATIC_POOL)
 					rmnet_mem_pb_ind_max[i] = mem_info.poolsize[i];
 			}
 		}
