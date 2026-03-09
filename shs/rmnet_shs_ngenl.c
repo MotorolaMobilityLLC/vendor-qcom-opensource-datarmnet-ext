@@ -12,8 +12,8 @@
 #include "rmnet_shs_ll.h"
 
 /* Update corresponding value in userspace */
-#define RMNET_SHS_NGENL_CMD_MAX RMNET_SHS_NGENL_CMD_FLOW_LL_RESP
-#define RMNET_SHS_NGENL_ATTR_MAX RMNET_SHS_NGENL_ATTR_RX_DSCP_PKTS
+#define RMNET_SHS_NGENL_CMD_MAX RMNET_SHS_NGENL_CMD_PAUSE_IND
+#define RMNET_SHS_NGENL_ATTR_MAX RMNET_SHS_NGENL_ATTR_WORKQUEUE_EXECUTION_TICK
 
 static const struct nla_policy
 rmnet_shs_ngenl_cmd_flow_move_req_policy[RMNET_SHS_NGENL_ATTR_MAX + 1] = {
@@ -451,6 +451,41 @@ void rmnet_shs_ngenl_cmd_ping_ind_multicast(u32 perf_duration)
 	}
 
 	if (nla_put_u32(skb, RMNET_SHS_NGENL_ATTR_PERF_LOCK_DURATION, perf_duration)) {
+		pr_err("%s(): Unable to add attribute\n", __func__);
+		goto err1;
+	}
+
+	genlmsg_end(skb, msg_head);
+
+	genlmsg_multicast(&rmnet_shs_ngenl_family, skb, 0, RMNET_SHS_NGENL_MULTICAST_GROUP_0,
+			  GFP_ATOMIC);
+	goto err0;
+
+err1:
+	nlmsg_free(skb);
+err0:
+	return;
+}
+
+void rmnet_shs_ngenl_cmd_pause_ind_multicast(void)
+{
+	struct sk_buff *skb;
+	void *msg_head;
+
+	skb = genlmsg_new(NLMSG_GOODSIZE, GFP_ATOMIC);
+	if (!skb) {
+		pr_err("%s(): Unable to allocate genlmsg\n", __func__);
+		goto err0;
+	}
+
+	msg_head = genlmsg_put(skb, 0, 0, &rmnet_shs_ngenl_family, 0,
+			       RMNET_SHS_NGENL_CMD_PAUSE_IND);
+	if (!msg_head) {
+		pr_err("%s(): Unable to put genlmsg\n", __func__);
+		goto err1;
+	}
+
+	if (nla_put_u32(skb, RMNET_SHS_NGENL_ATTR_WORKQUEUE_EXECUTION_TICK, rmnet_shs_wq_tick)) {
 		pr_err("%s(): Unable to add attribute\n", __func__);
 		goto err1;
 	}

@@ -990,9 +990,10 @@ void rmnet_shs_wq_cleanup_hash_tbl(u8 force_clean, u32 hash_to_clean)
 
 void rmnet_shs_wq_pause(void)
 {
-	int cpu;
+#ifdef CONFIG_RMNET_SHS_LEGACY_NETLINK
 	struct rmnet_shs_msg_resp msg;
-
+#endif /* CONFIG_RMNET_SHS_LEGACY_NETLINK */
+	int cpu;
 
 	rmnet_shs_pause_count++;
 
@@ -1022,9 +1023,13 @@ void rmnet_shs_wq_pause(void)
 	 }
 	rcu_read_unlock();
 
+#ifdef CONFIG_RMNET_SHS_LEGACY_NETLINK
 	/* Create boost msg and deliver using direct msg channel to shsusrd */
 	rmnet_shs_create_pause_msg_resp(0, &msg);
 	rmnet_shs_genl_msg_direct_send_to_userspace(&msg);
+#else
+	rmnet_shs_ngenl_cmd_pause_ind_multicast();
+#endif /* CONFIG_RMNET_SHS_LEGACY_NETLINK */
 }
 
 void rmnet_shs_wq_restart(void)

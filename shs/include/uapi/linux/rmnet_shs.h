@@ -291,7 +291,9 @@ struct rmnet_shs_wq_flow_info {
 #define RMNET_SHS_NGENL_VERSION 0
 #define RMNET_SHS_NGENL_MULTICAST_GROUP_0 0
 
-/* These parameters can't exceed UINT8_MAX */
+/* These parameters can't exceed UINT8_MAX
+ * Update RMNET_SHS_NGENL_CMD_MAX if there a new entry is added here
+ */
 #define RMNET_SHS_NGENL_CMD_UNSPEC			0
 #define RMNET_SHS_NGENL_CMD_FLOW_LIST_IND		1
 #define RMNET_SHS_NGENL_CMD_FLOW_MOVE_REQ		2
@@ -309,6 +311,7 @@ struct rmnet_shs_wq_flow_info {
 #define RMNET_SHS_NGENL_CMD_PING_IND			14
 #define RMNET_SHS_NGENL_CMD_FLOW_LL_REQ			15
 #define RMNET_SHS_NGENL_CMD_FLOW_LL_RESP		16
+#define RMNET_SHS_NGENL_CMD_PAUSE_IND			17
 
 /* Update RMNET_SHS_NGENL_ATTR_MAX if there a new entry is added here */
 #define RMNET_SHS_NGENL_ATTR_UNSPEC			0
@@ -374,6 +377,7 @@ struct rmnet_shs_wq_flow_info {
 #define RMNET_SHS_NGENL_ATTR_RX_PKT_SIZE_RANGE		60
 #define RMNET_SHS_NGENL_ATTR_RX_PKT_SIZE_COUNT		61
 #define RMNET_SHS_NGENL_ATTR_RX_DSCP_PKTS		62
+#define RMNET_SHS_NGENL_ATTR_WORKQUEUE_EXECUTION_TICK	63
 
 #define RMNET_SHS_NGENL_MAX_FLOWS			300
 #define RMNET_SHS_NGENL_CMD_FLOW_LIST_IND_SIZE		65536
