@@ -1685,6 +1685,9 @@ void rmnet_shs_pb_hdr_handler(struct rmnet_map_pb_ind_hdr *pbhdr)
 {
 	struct hrtimer *pb_bd_timer;
 
+	if (!(rmnet_shs_cfg.feature_mask & PB_FREQ_BOOST_FEAT))
+		return;
+
 	SHS_TRACE_LOW(RMNET_SHS_PB_BOOST_CPU, RMNET_SHS_PB_BOOST_CPU_ENTER,
 			    pbhdr->le.seq_num, pbhdr->le.start_end_seq_num,
 			    pbhdr->le.row_bytes_pending, pbhdr->le.fc_bytes_pending, NULL,
@@ -1697,8 +1700,8 @@ void rmnet_shs_pb_hdr_handler(struct rmnet_map_pb_ind_hdr *pbhdr)
 		hrtimer_cancel(pb_bd_timer);
 
 	hrtimer_start(pb_bd_timer,
-				  ns_to_ktime(rmnet_shs_pb_boost_timer_ms * NS_IN_MS),
-				  HRTIMER_MODE_REL);
+		      ns_to_ktime(rmnet_shs_pb_boost_timer_ms * NS_IN_MS),
+		      HRTIMER_MODE_REL);
 
 	return;
 }

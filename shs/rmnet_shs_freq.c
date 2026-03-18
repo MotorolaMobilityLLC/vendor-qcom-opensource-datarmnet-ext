@@ -75,8 +75,9 @@ static void shs_update_pb_cpu_policy(struct work_struct *work)
 	for_each_online_cpu(i) {
 		boost = per_cpu_ptr(shs_pb_cpu_boosts.pb_cpu_boosts, i);
 		req = &per_cpu(pb_boost_req, i);
+		if (req &&  freq_qos_request_active(req))
+			ret = freq_qos_update_request(req, boost->freq_floor);
 
-		ret = freq_qos_update_request(req, boost->freq_floor);
 		SHS_TRACE_LOW(RMNET_SHS_PB_BOOST_CPU, RMNET_SHS_PB_BOOST_CPU_UPDATE,
 					  boost->freq_floor, boost->freq_ceil, 0xDEF, 0xDEF, NULL,
 					  NULL);

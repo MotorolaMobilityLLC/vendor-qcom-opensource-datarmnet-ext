@@ -60,6 +60,7 @@
 #define SILVER_BALANCE_FEAT 4
 /* Moves Phy core to gold cluster when cpu 1 is unavailable */
 #define PHY_GOLD_SWITCH_FEAT 8
+#define PB_FREQ_BOOST_FEAT 16
 
 #define SHS_TRACE_ERR(...) \
   do { if (rmnet_shs_debug) trace_rmnet_shs_err(__VA_ARGS__); } while (0)
