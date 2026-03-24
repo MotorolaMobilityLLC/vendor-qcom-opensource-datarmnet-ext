@@ -287,8 +287,7 @@ void rmnet_mem_cache_add(unsigned int order, bool force)
 			    page_ref_count(mem_info->addr) == 1) {
 				/* Add page to free list and move to end of pool stack */
 				list_del_init(&mem_info->mem_head);
-				list_add_tail(&mem_info->mem_head,
-								&(rmnet_mem_pool[order]));
+				list_add_tail(&mem_info->mem_head, &(rmnet_mem_pool[order]));
 				cache_pool_size[order]++;
 				cacheadd++;
 				list_add(&mem_info->cache_head, &(rmnet_mem_cache[order]));
@@ -485,6 +484,23 @@ static void mem_update_pool_work(struct work_struct *work)
 {
 	int i;
 	int new_size;
+	int notif_order = POOL_NOTIF;
+
+	/* Use order 1 instead of order3 for 16k page size */
+#if PAGE_SIZE == 16384
+	notif_order = POOL_NOTIF_16K;
+#endif
+
+	new_size = (pb_ind_pending && rmnet_mem_pb_ind_max[notif_order]) ?
+			    MAX_VOTE(rmnet_mem_pb_ind_max[notif_order], target_pool_size[notif_order]) :
+			    target_pool_size[notif_order];
+
+	/* Notify of new lower size before adjustment to allow for
+	 * clients to free pages. We will free those pages first to allow
+	 * for footprint reduction */
+	if (new_size != static_pool_size[notif_order]) {
+		rmnet_mem_mode_notify(new_size);
+	}
 
 	local_bh_disable();
 #if (PAGE_SIZE  == 4096)
@@ -552,6 +568,7 @@ void rmnet_mem_adjust(unsigned int perm_size, u8 pageorder)
 		return;
 	}
 
+
 	spin_lock_irqsave(&rmnet_mem_lock, flags);
 	adjustment = perm_size - static_pool_size[pageorder];
 	if (perm_size == static_pool_size[pageorder]) {
@@ -591,6 +608,26 @@ void rmnet_mem_adjust(unsigned int perm_size, u8 pageorder)
 			kfree(mem_info);
 			static_pool_size[pageorder]--;
 		}
+
+		/* Free the previously held client pages in list if required to reduce footprint */
+		list_for_each_safe(entry, next, &(rmnet_mem_pool[pageorder])) {
+			mem_info = list_entry(entry, mem_info_s, mem_head);
+			if (static_pool_size[pageorder] == perm_size)
+				break;
+			if (page_ref_count(mem_info->addr) != 1)
+				continue;
+			/* Freeing temp pool memory Remove from ht and kfree*/
+			/* Remove from cache if present */
+			if (!list_empty(&mem_info->cache_head)) {
+				list_del_init(&mem_info->cache_head);
+				cache_pool_size[pageorder]--;
+			}
+			list_del_init(&mem_info->mem_head);
+			put_page(mem_info->addr);
+			kfree(mem_info);
+			static_pool_size[pageorder]--;
+		}
+
 		list_for_each_safe(entry, next, &(rmnet_mem_pool[pageorder])) {
 			mem_info = list_entry(entry, mem_info_s, mem_head);
 			if (static_pool_size[pageorder] == perm_size)
@@ -608,14 +645,6 @@ void rmnet_mem_adjust(unsigned int perm_size, u8 pageorder)
 		}
 	}
 	spin_unlock_irqrestore(&rmnet_mem_lock, flags);
-
-#if PAGE_SIZE == 4096
-	if (pageorder == POOL_NOTIF)
-#elif PAGE_SIZE == 16384
-	if (pageorder == POOL_NOTIF_16K)
-#endif
-		rmnet_mem_mode_notify(perm_size);
-
 }
 
 static enum hrtimer_restart rmnet_mem_pb_timer_cb(struct hrtimer *t)
