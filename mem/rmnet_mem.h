@@ -8,8 +8,14 @@
 
 #define IPA_ID 1
 #define RMNET_CORE_ID 2
+#define IPA_LL_ID 3
 
 #define POOL_NOTIF 3
+
+#define POOL_NOTIF_16K 1
+
+#define RETRY_ORDER 3
+#define RETRY_ORDER16k 1
 
 #define RMNET_MEM_SUCCESS 0
 #define RMNET_MEM_FAIL -1

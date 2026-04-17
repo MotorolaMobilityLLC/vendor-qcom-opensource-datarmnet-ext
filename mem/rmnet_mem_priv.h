@@ -29,6 +29,8 @@
 
 #define STATIC_F_O3 3
 #define OLD_MID_POOL_O3 600
+#define PAGE16K_BASE 2
+
 
 #define RAMP_DOWN_DELAY 3000
 #define PB_IND_DUR 105

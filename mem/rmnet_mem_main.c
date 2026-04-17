@@ -224,6 +224,9 @@ static void rmnet_mem_check_all(void)
 		j = 0;
 
 	}
+	pr_info("free stat order 0: %d  order 1: %d", free_stats[0], free_stats[1]);
+	pr_info("cache status count order 0: %d  order 1: %d", cache_stats[0], cache_stats[1]);
+	pr_info("static count order 0: %d  order 1: %d", static_pool_size[0], static_pool_size[1]);
 	pr_info("free stat order 2: %d  order 3: %d", free_stats[2], free_stats[3]);
 	pr_info("cache status count order 2: %d  order 3: %d", cache_stats[2], cache_stats[3]);
 	pr_info("static count order 2: %d  order 3: %d", static_pool_size[2], static_pool_size[3]);
@@ -314,7 +317,7 @@ struct page *rmnet_mem_get_pages_entry(gfp_t gfp_mask, unsigned int order, int *
 	unsigned long flags;
 	mem_info_s *mem_info;
 	struct page *page = NULL;
-	int i = 0;
+	int x = 0;
 	int j = 0;
 	int adding = 0;
 	int default_mask =  GFP_ATOMIC | __GFP_NOMEMALLOC | __GFP_NOWARN;
@@ -328,6 +331,9 @@ struct page *rmnet_mem_get_pages_entry(gfp_t gfp_mask, unsigned int order, int *
 	rmnet_mem_id_req[id]++;
 	rmnet_mem_order_requests[order]++;
 	rmnet_mem_cache_add(order, false);
+
+	if (id == IPA_LL_ID)
+		goto gaveup;
 
 	mem_info = list_first_entry_or_null(&rmnet_mem_cache[order], mem_info_s, cache_head);
 
@@ -346,8 +352,15 @@ struct page *rmnet_mem_get_pages_entry(gfp_t gfp_mask, unsigned int order, int *
 
 		page_ref_inc(mem_info->addr);
 	}
-	/* Check high order for rmnet and lower order for IPA if matching order fails */
-	for (j = order, i = 0; !page && j > 0 && j < POOL_LEN; j++) {
+	/* Check high order for rmnet and lower order for IPA if matching order fails
+	 * Skipping 0th order as artefact of IPA requesting unmanaged pages for order 0
+	 */
+#if (PAGE_SIZE  == 4096)
+	for (j = order, x = 0; !page && j > 0 && j < POOL_LEN; j++) {
+#elif (PAGE_SIZE  == 16384)
+	for (j = order, x = 0; !page && j >= 0 && j < POOL_LEN; j++) {
+#endif
+
 		do {
 			mem_info = list_first_entry_or_null(&rmnet_mem_pool[j], mem_info_s, mem_head);
 			if (!mem_info)
@@ -367,17 +380,18 @@ struct page *rmnet_mem_get_pages_entry(gfp_t gfp_mask, unsigned int order, int *
 				break;
 			}
 			list_rotate_left(&rmnet_mem_pool[j]);
-			i++;
-		} while (i <= rmnet_mem_search_len[j]);
+			x++;
+		} while (x <= rmnet_mem_search_len[j]);
 		if (page && pageorder) {
 			*pageorder = j;
 			break;
 		}
-		i = 0;
+		x = 0;
 	}
 
+gaveup:
 	if (static_pool_size[order] < max_pool_size[order] &&
-	    pool_unbound_feature[order]) {
+	    pool_unbound_feature[order] && id != IPA_LL_ID) {
 		adding = 1;
 	}  else
 		spin_unlock_irqrestore(&rmnet_mem_lock, flags);
@@ -389,7 +403,11 @@ struct page *rmnet_mem_get_pages_entry(gfp_t gfp_mask, unsigned int order, int *
 		/* IPA doesn't want retry logic but pool will be empty for lower orders and those
 		 * will fail too so that is akin to retry. So just hardcode to not retry for o3 page req
 		 */
-		if (order < 3) {
+#if (PAGE_SIZE  == 4096)
+		if (order < RETRY_ORDER) {
+#elif (PAGE_SIZE  == 16384)
+		if (order < RETRY_ORDER16k) {
+#endif
 			page = __dev_alloc_pages((adding) ? default_mask : gfp_mask, order);
 
 			if (page) {
@@ -472,7 +490,7 @@ static void mem_update_pool_work(struct work_struct *work)
 #if (PAGE_SIZE  == 4096)
 	for (i = 0; i < POOL_LEN; i++) {
 #elif (PAGE_SIZE  == 16384)
-	for (i = 2; i < POOL_LEN; i++) {
+	for (i = 0; i < PAGE16K_BASE; i++) {
 #endif
 	/* If PB ind is active and max pool has been configured
 	 * new pool size is max of the two.
@@ -481,7 +499,7 @@ static void mem_update_pool_work(struct work_struct *work)
 			    MAX_VOTE(rmnet_mem_pb_ind_max[i], target_pool_size[i]) :
 			    target_pool_size[i];
 
-		rmnet_mem_adjust(new_size, get_order(4096 * (1 << i)));
+		rmnet_mem_adjust(new_size, i);
 	}
 	local_bh_enable();
 
@@ -590,7 +608,12 @@ void rmnet_mem_adjust(unsigned int perm_size, u8 pageorder)
 		}
 	}
 	spin_unlock_irqrestore(&rmnet_mem_lock, flags);
+
+#if PAGE_SIZE == 4096
 	if (pageorder == POOL_NOTIF)
+#elif PAGE_SIZE == 16384
+	if (pageorder == POOL_NOTIF_16K)
+#endif
 		rmnet_mem_mode_notify(perm_size);
 
 }
@@ -610,7 +633,8 @@ static enum hrtimer_restart rmnet_mem_pb_timer_cb(struct hrtimer *t)
 void rmnet_mem_pb_ind(void)
 {
 	/* Only listen to pb idn vote if configured*/
-	if (!rmnet_mem_pb_enable && !rmnet_mem_pb_ind_max[POOL_NOTIF]) {
+	if (!rmnet_mem_pb_enable &&
+	    !(rmnet_mem_pb_ind_max[POOL_NOTIF] | rmnet_mem_pb_ind_max[POOL_NOTIF_16K])) {
 		return;
 	}
 
@@ -661,6 +685,25 @@ static int __init rmnet_mem_module_init(void)
 	hrtimer_setup(&pb_timer,rmnet_mem_pb_timer_cb, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 #endif
 
+#if (PAGE_SIZE  == 16384)
+	max_pool_size[0] = max_pool_size[2];
+	max_pool_size[1] = max_pool_size[3];
+	max_pool_size[2] = 0;
+	max_pool_size[3] = 0;
+	pool_unbound_feature[0] = pool_unbound_feature[2];
+	pool_unbound_feature[1] = pool_unbound_feature[3];
+	pool_unbound_feature[2] = 0;
+	pool_unbound_feature[3] = 0;
+	rmnet_mem_search_len[0] = rmnet_mem_search_len[2];
+	rmnet_mem_search_len[1] = rmnet_mem_search_len[3];
+	rmnet_mem_search_len[2] = 0;
+	rmnet_mem_search_len[3] = 0;
+
+	target_pool_size[0] = target_pool_size[2];
+	target_pool_size[1] = target_pool_size[3];
+	target_pool_size[2] = 0;
+	target_pool_size[3] = 0;
+#endif
 	return 0;
 }
 
