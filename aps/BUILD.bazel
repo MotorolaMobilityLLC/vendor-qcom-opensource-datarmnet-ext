@@ -1,19 +1,25 @@
-load(":define_aps.bzl", "define_aps")
+load("@rules_devicetree//devicetree:devicetree_library.bzl", "devicetree_library")
 load("//build/kernel/kleaf:kernel.bzl", "ddk_headers", "ddk_module")
+load(":define_aps.bzl", "define_aps")
 
 define_aps("sun", "consolidate")
+
 define_aps("sun", "perf")
 
 define_aps("canoe", "consolidate")
+
 define_aps("canoe", "perf")
 
 define_aps("vienna", "consolidate")
+
 define_aps("vienna", "perf")
 
 define_aps("art", "consolidate")
+
 define_aps("art", "perf")
 
 define_aps("art16k", "consolidate")
+
 define_aps("art16k", "perf")
 
 ddk_headers(
@@ -29,3 +35,12 @@ ddk_headers(
     ],
 )
 
+devicetree_library(
+    name = "datarmnet_ext_dt_headers",
+    hdrs = [":include_headers"],
+    includes = [
+        "include",
+        "include/linux",
+        "include/uapi",
+    ],
+)
