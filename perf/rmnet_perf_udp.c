@@ -245,24 +245,43 @@ rmnet_perf_udp_track_sk_lookup(struct rmnet_perf_udp_track_tuple *tuple,
 	 * but those aren't exported, naturally.
 	 */
 	if (tuple->ip_proto == 4)
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 		udp_sock = __udp4_lib_lookup(net, tuple->v4_saddr,
 					     tuple->sport, tuple->v4_daddr,
 					     tuple->dport, inet_iif(skb), 0,
-#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 					     &udp_table, NULL);
-#else
+#elif (KERNEL_VERSION(7, 1, 0) > LINUX_VERSION_CODE)
+		/* Needed kernel version check for compatibility */
+		udp_sock = __udp4_lib_lookup(net, tuple->v4_saddr,
+					     tuple->sport, tuple->v4_daddr,
+					     tuple->dport, inet_iif(skb), 0,
 					     net->ipv4.udp_table, NULL);
+#else
+		udp_sock = __udp4_lib_lookup(net, tuple->v4_saddr,
+					     tuple->sport, tuple->v4_daddr,
+					     tuple->dport, inet_iif(skb), 0,
+					     NULL);
 #endif
 	else
+#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 		udp_sock = __udp6_lib_lookup(net,
 					     &tuple->v6_saddr, tuple->sport,
 					     &tuple->v6_daddr, tuple->dport,
-#if (KERNEL_VERSION(6, 15, 0) > LINUX_VERSION_CODE)
 					     inet6_iif(skb), 0, &udp_table,
-#else
-					     inet6_iif(skb), 0, net->ipv4.udp_table,
-#endif
 					     NULL);
+#elif (KERNEL_VERSION(7, 1, 0) > LINUX_VERSION_CODE)
+		/* Needed kernel version check for compatibility */
+		udp_sock = __udp6_lib_lookup(net,
+					     &tuple->v6_saddr, tuple->sport,
+					     &tuple->v6_daddr, tuple->dport,
+					     inet6_iif(skb), 0,
+					     net->ipv4.udp_table, NULL);
+#else
+		udp_sock = __udp6_lib_lookup(net,
+					     &tuple->v6_saddr, tuple->sport,
+					     &tuple->v6_daddr, tuple->dport,
+					     inet6_iif(skb), 0, NULL);
+#endif
 
 	/* Also, neither of these helpers handle bumping the socket refcount!
 	 * We have to do that, in the manner of udp4/6_lib_lookup().

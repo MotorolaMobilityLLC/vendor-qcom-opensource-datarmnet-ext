@@ -12,10 +12,14 @@
 #include <linux/hashtable.h>
 #include <linux/if_ether.h>
 #include <linux/workqueue.h>
+#include <linux/version.h>
 #include <net/ip.h>
 #include <net/ipv6.h>
 #include <net/dst.h>
 #include <net/netfilter/nf_conntrack.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 1, 0)
+#include <net/ipv6_stubs.h>
+#endif
 #include "rmnet_module.h"
 #include "rmnet_wlan.h"
 #include "rmnet_wlan_connection.h"
@@ -245,7 +249,12 @@ static rx_handler_result_t rmnet_wlan_receive_skb(struct sk_buff *skb, uint8_t n
 		fl6.flowi6_flags = FLOWI_FLAG_KNOWN_NH;
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+		/* Needed kernel version check for compatibility */
+		dst = ip6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#else
 		dst = ipv6_stub->ipv6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#endif
 		if (IS_ERR(dst)) {
 			rmnet_wlan_forward_stats_update(RMNET_WLAN_F_S_R0_IPV6_ROUTE_FAIL);
 			goto drop;
@@ -351,7 +360,12 @@ static rx_handler_result_t rmnet_wlan_receive_skb(struct sk_buff *skb, uint8_t n
 		memcpy(&fl6.saddr, &ip6h->saddr, sizeof(struct in6_addr));
 		memcpy(&fl6.daddr, &ip6h->daddr, sizeof(struct in6_addr));
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+		/* Needed kernel version check for compatibility */
+		dst = ip6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#else
 		dst = ipv6_stub->ipv6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#endif
 		if (IS_ERR(dst)) {
 			rmnet_wlan_forward_stats_update(RMNET_WWAN_F_S_NON_R0_IPV6_DST_LOOKUP_FAIL);
 
@@ -364,7 +378,12 @@ static rx_handler_result_t rmnet_wlan_receive_skb(struct sk_buff *skb, uint8_t n
 			fl6.flowi6_oif = ddev->ifindex;
 			fl6.flowi6_flags = FLOWI_FLAG_KNOWN_NH;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+			/* Needed kernel version check for compatibility */
+			dst = ip6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#else
 			dst = ipv6_stub->ipv6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#endif
 			if (IS_ERR(dst)) {
 				rmnet_wlan_forward_stats_update(RMNET_WWAN_F_S_NON_R0_IPV6_DDST_LOOKUP_FAIL);
 				goto drop;
@@ -460,7 +479,12 @@ static rx_handler_result_t rmnet_wlan_receive_skb(struct sk_buff *skb, uint8_t n
 		memcpy(&fl6.saddr, &ip6h->saddr, sizeof(struct in6_addr));
 		memcpy(&fl6.daddr, &ip6h->daddr, sizeof(struct in6_addr));
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+		/* Needed kernel version check for compatibility */
+		dst = ip6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#else
 		dst = ipv6_stub->ipv6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#endif
 		if (IS_ERR(dst)) {
 			rmnet_wlan_forward_stats_update(RMNET_WLAN_F_S_NON_R0_IPV6_DST_LOOKUP_FAIL);
 
@@ -473,7 +497,12 @@ static rx_handler_result_t rmnet_wlan_receive_skb(struct sk_buff *skb, uint8_t n
 			fl6.flowi6_oif = ddev->ifindex;
 			fl6.flowi6_flags = FLOWI_FLAG_KNOWN_NH;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+			/* Needed kernel version check for compatibility */
+			dst = ip6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#else
 			dst = ipv6_stub->ipv6_dst_lookup_flow(&init_net, NULL, &fl6, NULL);
+#endif
 			if (IS_ERR(dst)) {
 				rmnet_wlan_forward_stats_update(RMNET_WLAN_F_S_NON_R0_IPV6_DDST_LOOKUP_FAIL);
 				goto drop;
